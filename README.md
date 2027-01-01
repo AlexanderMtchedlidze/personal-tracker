@@ -1,26 +1,37 @@
 # Pill tracker
 
-[Open the tracker](https://alexandermtchedlidze.github.io/personal-tracker/) in desktop Chrome. GitHub Pages serves the app for free. The tracker saves changes to an ordinary SQLite file on your Mac.
+## Run on your Mac
 
-## First use
+Use this version for automatic backups and native SQLite transactions. It works offline and needs Node.js 24 or newer. No package installation, account or external service is required to run it.
 
-1. Open the site in the Chrome profile where you previously logged pills. Refresh any older tracker tabs before editing.
-2. Click **Create database**. In the folder picker, create and select a dedicated, empty folder outside the repository and any cloud-synced folder. Allow access to that folder.
-3. The app creates `tracker.sqlite` there. If this browser already has records for this site, the tracker copies the treatment start date and pill history into the new file. The old browser data remains unchanged. Records stored only in the former cloud service are not copied.
+Double-click **Start Pill Tracker.command** or run `npm start` in the project directory. Keep its Terminal window open and visit [the local tracker](http://127.0.0.1:43127/). Press Control-C in that window to stop it. `npm run dev` starts the same server. Restarting it or clearing browser data preserves your history.
 
-Use **Open database** to select a file you already created. Opening a database never imports browser data. Chrome may ask you to **Reconnect** on a later visit. Clearing site data forgets the file location, so open the original file again.
+- The main database is `~/Pill Tracker/tracker.sqlite`. The app writes changes directly to this file, outside the repository. The server checks for stale edits, uses SQLite transactions and verifies the database at startup.
+- Each successful change creates a verified SQLite snapshot in `~/Pill Tracker/backups/`. The tracker retains the latest 30 snapshots. If a backup fails, a warning distinguishes that from an unsuccessful save. Avoid logging the entry again.
+- Keep this folder private. Files are unencrypted and restricted to your Mac account. The app listens only on 127.0.0.1 and checks browser requests. It has no login, so use it on a trusted Mac. Other local programs can access the server while it runs.
+- Backups on this Mac can recover earlier entries. To protect against loss or failure of the Mac, include the folder in your usual encrypted device backup. This app never sends records to a cloud service.
 
-## Keeping your records safe
+## Bring over an existing website history
 
-- Wait for the saved message before closing the tab. If saving fails, reconnect to the file and retry the change. Use only one editor at a time.
-- Keep the database in a private folder. It is a standard, unencrypted SQLite file. Anyone with access to it can read the entries. Avoid sharing the folder or committing it to Git.
-- There is no account, automatic cloud backup or phone sync. If you lose the file, the site cannot restore it. You can include the folder in your usual Mac backups.
-- Browsers without local file access cannot edit records. The site must load over HTTPS or localhost.
+The [free GitHub Pages site](https://alexandermtchedlidze.github.io/personal-tracker/) is a separate browser-based editor. It works in desktop Chrome and saves to a file you select. It cannot see or update the native tracker's database. Neither version syncs across devices.
+
+If you have records there, transfer them **before your first local edit**.
+
+1. Stop the local server. Open the website in the same Chrome profile where you logged the entries and refresh old tabs.
+2. Choose **Create database** and select the dedicated folder `~/Pill Tracker/transfer/`. The site copies the browser's saved entries there without a manual export. If you already have a website database, close it and put a copy named `tracker.sqlite` in that transfer folder instead. Keep the original file.
+3. Start the local server. On startup it copies the date and entries into the untouched native tracker once. It leaves the transfer file unchanged. Check the local history and use the local tracker from then on.
+
+If you have already edited the native tracker, the transfer is skipped to protect your records. Data held only in a previous cloud account is not transferred. Do not put the native database into the browser editor or grant the website access to your main folder.
+
+## Restore a backup
+
+1. Stop the server. In Finder, use **Go to Folder** and enter `~/Pill Tracker`.
+2. Move the current `tracker.sqlite` and any matching journal files to a separate private folder for safekeeping. Leave the backups in place.
+3. Copy the desired snapshot from `backups` into `~/Pill Tracker` and name the copy `tracker.sqlite`. Keep the original snapshot.
+4. Start the tracker and verify the history. If the main file is missing while snapshots exist, startup stops to prevent accidental creation of a blank database.
 
 ## Development
 
-Serve the project directory on localhost using a static server. For example, run `python3 -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/`. Use a separate test file. The local server cannot see the live site's browser records.
+Run `npm ci` and `npm test` with Node.js 24+, desktop Chrome and the SQLite CLI. Tests use synthetic entries and temporary directories. Browser file picker tests use file handles in a disposable Chrome profile. The native tests run a loopback server and exercise actual SQLite storage, backup rotation and restoration.
 
-The app uses [sql.js 1.17.0](https://github.com/sql-js/sql.js) bundled in `vendor/` under its [license](vendor/LICENSE). There is no build step or database server. The SQLite engine runs in the browser and the app writes the updated database to disk after each edit. IndexedDB remembers the file handle. The tracker never uploads entries.
-
-Run `npm ci` and `npm test` with Node.js 22.12 or newer, desktop Google Chrome and the SQLite CLI. The tests use synthetic entries, an isolated browser profile and temporary files. They substitute the native file picker dialogs with handles from Chrome's private test storage.
+The local server uses Node's built-in SQLite. The separate website uses [sql.js 1.17.0](https://github.com/sql-js/sql.js) under its [license](vendor/LICENSE). GitHub Pages serves the static editor without running the Node server. IndexedDB remembers only the website's file handle.

@@ -1,5 +1,5 @@
 const appId = 0x50494c4c; // PILL
-const maxEntries = 100000;
+export const maxEntries = 100000;
 
 export function today() {
   const d = new Date();
@@ -7,13 +7,13 @@ export function today() {
     String(d.getDate()).padStart(2, '0')].join('-');
 }
 
-function validDate(value) {
+export function validDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function validEntry(entry) {
+export function validEntry(entry) {
   return entry && validDate(entry.date) && Number.isSafeInteger(entry.count)
     && entry.count > 0 && entry.count <= 10000;
 }

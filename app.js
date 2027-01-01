@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const access = { mode: 'readwrite' };
 const legacyKey = 'personal-tracker-v1';
 const filename = 'tracker.sqlite';
+const native = Boolean(document.querySelector('meta[name="tracker-storage"][content="native"]'));
 let database;
 let current;
 let reconnect;
@@ -16,8 +17,9 @@ function status(message, error = false) {
 }
 
 function controls() {
-  $('intro').hidden = Boolean(current);
-  $('create').hidden = Boolean(current);
+  $('intro').hidden = native || Boolean(current);
+  $('create').hidden = native || Boolean(current);
+  $('open').hidden = native;
   $('reconnect').hidden = !reconnect;
   $('tracker').hidden = !current;
   for (const control of document.querySelectorAll('button, input')) {
@@ -46,7 +48,7 @@ function updateDates() {
 
 function render() {
   const { start, entries } = current.records;
-  $('fileName').textContent = current.handle.name;
+  $('fileName').textContent = native ? 'Local SQLite database' : current.handle.name;
   $('start').value = start;
   $('started').textContent = start ? format(start) : '—';
   $('total').textContent = entries.reduce((sum, e) => sum + e.count, 0).toLocaleString();
@@ -84,23 +86,46 @@ function messageFor(error) {
   return error.message || 'Please try again.';
 }
 
+async function localRecords(change) {
+  const response = await fetch('/api/tracker', {
+    method: change ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Tracker': '1' },
+    body: change ? JSON.stringify({ ...change, revision: current.records.revision }) : undefined
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error);
+  return body;
+}
+
+function saved(message) {
+  if (current.records.backedUp === false) {
+    status('Saved to SQLite, but the backup failed. Check free disk space and folder permissions.', true);
+  } else {
+    status(native ? 'Saved on this Mac. Automatic backups are on.' : message);
+  }
+}
+
 async function save(change) {
   if (!current || busy || reconnect) return;
   busy = true;
   controls();
   status('Saving…');
   try {
-    const bytes = database.editDatabase(current.bytes, change);
-    const records = database.readDatabase(bytes);
-    await saveFile(current.handle, current.bytes, bytes);
-    current = { handle: current.handle, bytes, records };
+    if (native) {
+      current = { records: await localRecords(change) };
+    } else {
+      const bytes = database.editDatabase(current.bytes, change);
+      const records = database.readDatabase(bytes);
+      await saveFile(current.handle, current.bytes, bytes);
+      current = { handle: current.handle, bytes, records };
+    }
     if (change.type === 'add') $('count').value = '1';
     render();
-    status('Saved on this Mac.');
+    saved('Saved on this Mac.');
   } catch (error) {
     $('start').value = current.records.start;
-    reconnect = current.handle;
-    status('Could not save. ' + messageFor(error), true);
+    reconnect = native || current.handle;
+    status((native ? 'Save not confirmed. Reload and check history. ' : 'Could not save. ') + messageFor(error), true);
   } finally {
     busy = false;
     controls();
@@ -197,6 +222,22 @@ window.addEventListener('beforeunload', event => {
 });
 
 async function init() {
+  if (native) {
+    $('actions').hidden = false;
+    $('reconnect').textContent = 'Reload';
+    $('reconnect').onclick = () => location.reload();
+    controls();
+    try {
+      current = { records: await localRecords() };
+      render();
+      saved();
+    } catch {
+      reconnect = true;
+      status('Cannot read the database. Check the local server and reload.', true);
+    }
+    controls();
+    return;
+  }
   if (!window.showDirectoryPicker || !window.showOpenFilePicker || !window.isSecureContext) {
     status('Open this site in desktop Chrome over HTTPS to use a local SQLite file.', true);
     return;
