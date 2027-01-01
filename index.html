@@ -20,3 +20,5 @@ $('clearStart').onclick=()=>{data.start='';save();render()};
     $('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>5000000)throw Error();const d=JSON.parse(await file.text());if(!valid(d))throw Error();if(confirm('Replace current data with this backup?')){data={version:1,start:d.start,entries:d.entries.map(x=>({date:x.date,count:x.count}))};save();render()}}catch(err){$('status').textContent='Invalid backup file. No data was changed.'}e.target.value=''};
     $('logDate').value=today();render();
 </script></body></html>
+
+<script type="module" src="./cloud-sync.js"></script>
