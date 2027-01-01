@@ -1,24 +1,72 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pill tracker</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#18332e;font-family:system-ui,-apple-system,sans-serif}main{max-width:850px;margin:auto;padding:32px 18px 60px}header{margin-bottom:24px}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em;margin:0 0 8px}h2{font-size:1.2rem;margin:0 0 14px}p{line-height:1.5;color:#526b65}header p{margin:0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat,.card{background:white;border:1px solid #dbe8e4;border-radius:18px;box-shadow:0 6px 24px #23483b0a}.stat{padding:18px}.stat span{display:block;color:#60776f;font-size:.86rem}.stat strong{display:block;font-size:1.5rem;margin-top:6px}.card{padding:22px;margin-bottom:16px}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}label{display:block;font-weight:600;font-size:.9rem;flex:1;min-width:150px}input{display:block;width:100%;margin-top:7px;padding:11px;border:1px solid #b8ccc4;border-radius:10px;font:inherit;color:#18332e;background:white}button,.file{border:0;border-radius:10px;padding:12px 16px;background:#176d55;color:white;font:inherit;font-weight:650;cursor:pointer;min-height:45px}button:hover,.file:hover{background:#105540}.secondary{background:#e6f1ed;color:#174c3e}.secondary:hover{background:#d2e8df}.danger{background:#f8eeeb;color:#8d3a2b;padding:8px 12px;min-height:36px}.danger:hover{background:#f1dbd5}ul{list-style:none;padding:0;margin:0}li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e9f0ed}li:first-child{border-top:0}.muted{color:#60776f}.file{display:inline-flex;align-items:center;flex:initial;min-width:0}.file input{position:absolute;width:1px;height:1px;opacity:0}.actions{display:flex;gap:10px;flex-wrap:wrap}#status{font-size:.9rem;min-height:1.3em;color:#8d3a2b;margin:10px 0 0}@media(max-width:560px){main{padding-top:24px}.grid{grid-template-columns:1fr}.stat{padding:14px}.row button{width:100%}}</style></head>
-<body><main><header><h1>Pill tracker</h1><p>Keep a simple record of pills taken and time since you started treatment.</p></header><section class="grid" aria-label="Summary"><div class="stat"><span>Pills logged</span><strong id="total">0</strong></div><div class="stat"><span>Time since start</span><strong id="elapsed">—</strong></div><div class="stat"><span>Started</span><strong id="started">—</strong></div></section>
-  <section class="card"><h2>Treatment start</h2><form id="startForm" class="row"><label>Start date<input id="start" type="date" required></label><button type="submit">Save date</button><button type="button" id="clearStart" class="secondary">Clear date</button></form></section>
-  <section class="card"><h2>Log pills taken</h2><form id="logForm" class="row"><label>Date taken<input id="logDate" type="date" required></label><label>Number of pills<input id="count" type="number" min="1" max="10000" step="1" value="1" required></label><button type="submit">Add entry</button></form><p>To correct an entry, remove it and add the correct one.</p></section>
-<section class="card"><h2>History</h2><ul id="entries"></ul></section><section class="card"><h2>Your data</h2><p>Entries stay in this browser on this device, not on the website's server. They do not sync. Clearing browser data or using private browsing can erase them. Export a backup and keep it somewhere private.</p><div class="actions"><button id="export" class="secondary" type="button">Export backup</button><label class="file secondary">Import backup<input id="import" type="file" accept=".json,application/json"></label></div><p id="status" role="status"></p></section></main>
-  <script>
-  const $=id=>document.getElementById(id), key='personal-tracker-v1';
-const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
-const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
-const valid=d=>d&&d.version===1&&(d.start===''||validDate(d.start))&&Array.isArray(d.entries)&&d.entries.length<=100000&&d.entries.every(e=>e&&validDate(e.date)&&Number.isSafeInteger(e.count)&&e.count>0&&e.count<=10000);
-const format=s=>new Date(s+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
-let data={version:1,start:'',entries:[]};try{const saved=localStorage.getItem(key);if(saved){const d=JSON.parse(saved);if(valid(d))data=d;else $('status').textContent='Saved data could not be read. Please import a backup.'}}catch(e){$('status').textContent='Browser storage is unavailable. Your changes may not be saved.'}
-function save(){try{localStorage.setItem(key,JSON.stringify(data));$('status').textContent='Saved in this browser.'}catch(e){$('status').textContent='Could not save. Check browser storage or export a backup.'}}
-function render(){const now=today();$('start').max=now;$('logDate').max=now;$('start').value=data.start;$('total').textContent=data.entries.reduce((sum,e)=>sum+e.count,0).toLocaleString();$('started').textContent=data.start?format(data.start):'—';if(data.start){const days=Math.round((Date.parse(now+'T00:00:00Z')-Date.parse(data.start+'T00:00:00Z'))/86400000);$('elapsed').textContent=days<0?'Not started yet':Math.floor(days/7)+' weeks, '+days%7+' days'}else $('elapsed').textContent='—';const list=$('entries');list.replaceChildren();if(!data.entries.length){const li=document.createElement('li');li.className='muted';li.textContent='No entries yet.';list.append(li)}data.entries.map((e,i)=>({e,i})).sort((a,b)=>b.e.date.localeCompare(a.e.date)||b.i-a.i).forEach(({e,i})=>{const li=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');label.textContent=format(e.date)+' — '+e.count+' '+(e.count===1?'pill':'pills');button.type='button';button.className='danger';button.textContent='Remove';button.setAttribute('aria-label','Remove entry for '+format(e.date));button.onclick=()=>{if(confirm('Remove this entry?')){data.entries.splice(i,1);save();render()}};li.append(label,button);list.append(li)})}
-$('startForm').onsubmit=e=>{e.preventDefault();const s=$('start').value;if(!validDate(s)||s>today())return;data.start=s;save();render()};
-$('clearStart').onclick=()=>{data.start='';save();render()};
-  $('logForm').onsubmit=e=>{e.preventDefault();const date=$('logDate').value,count=Number($('count').value);if(!validDate(date)||date>today()||!Number.isSafeInteger(count)||count<1||count>10000)return;data.entries.push({date,count});save();render();$('count').value=1};
-    $('export').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='pill-tracker-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-    $('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>5000000)throw Error();const d=JSON.parse(await file.text());if(!valid(d))throw Error();if(confirm('Replace current data with this backup?')){data={version:1,start:d.start,entries:d.entries.map(x=>({date:x.date,count:x.count}))};save();render()}}catch(err){$('status').textContent='Invalid backup file. No data was changed.'}e.target.value=''};
-    $('logDate').value=today();render();
-</script></body></html>
-
-<script type="module" src="./cloud-sync.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Pill tracker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./vendor/sql-wasm.js" defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+        <rect width="44" height="44" rx="14" fill="#176d55"/>
+        <g transform="rotate(45 22 22)">
+          <path d="M15 22h14v6a7 7 0 0 1-14 0z" fill="#b8f1d8"/>
+          <rect x="15" y="9" width="14" height="26" rx="7" stroke="white" stroke-width="2.3"/>
+          <path d="M15 22h14" stroke="white" stroke-width="2.3"/>
+        </g>
+      </svg>
+      <h1>Pill tracker</h1>
+    </header>
+    <section class="card" id="storage" aria-label="Database">
+      <div class="row">
+        <div class="details">
+          <h2 id="fileName">Your local database</h2>
+          <p id="status" role="status">Opening SQLite…</p>
+        </div>
+        <div class="actions" id="actions" hidden>
+          <button id="create" type="button">Create database</button>
+          <button id="reconnect" type="button" hidden>Reconnect</button>
+          <button id="open" class="secondary" type="button">Open database</button>
+        </div>
+      </div>
+      <p id="intro" hidden>Choose a dedicated folder on this Mac for <b>tracker.sqlite</b>. Changes save automatically to that file. If you already have one, open it instead.</p>
+      <noscript>Enable JavaScript to open your database.</noscript>
+    </section>
+    <div id="tracker" hidden>
+      <section class="grid" aria-label="Summary">
+        <div class="stat"><span>Pills logged</span><strong id="total">—</strong></div>
+        <div class="stat"><span>Time since start</span><strong id="elapsed">—</strong></div>
+        <div class="stat"><span>Started</span><strong id="started">—</strong></div>
+      </section>
+      <section class="card">
+        <h2>Treatment start</h2>
+        <form id="startForm" class="row">
+          <label>Start date<input id="start" type="date" required></label>
+          <button type="submit">Save date</button>
+          <button type="button" id="clearStart" class="secondary">Clear date</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>Log pills taken</h2>
+        <form id="logForm" class="row">
+          <label>Date taken<input id="logDate" type="date" required></label>
+          <label>Number of pills<input id="count" type="number" min="1" max="10000" step="1" value="1" required></label>
+          <button type="submit">Add entry</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>History</h2>
+        <ul id="entries"></ul>
+      </section>
+    </div>
+    <footer>Records stay on this Mac. No account or device sync.</footer>
+  </main>
+</body>
+</html>
